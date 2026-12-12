@@ -43,8 +43,8 @@ class Config:
         if part
     }
 
-    MAX_CONCURRENT = _int_env("MAX_CONCURRENT", 1)
-    MAX_CONCURRENT_PER_USER = _int_env("MAX_CONCURRENT_PER_USER", 1)
+    MAX_CONCURRENT = max(1, _int_env("MAX_CONCURRENT", 1))
+    MAX_CONCURRENT_PER_USER = max(1, _int_env("MAX_CONCURRENT_PER_USER", 1))
 
     # Standard hosted Telegram Bot API upload ceiling is about 50 MB.
     # Keep a small margin for a reliable upload on the hosted API.
