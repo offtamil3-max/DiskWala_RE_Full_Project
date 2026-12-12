@@ -31,6 +31,23 @@ def safe_filename(value, fallback="download"):
     return value[:180]
 
 
+DIRECT_FILE_EXTENSIONS = {
+    ".3gp", ".7z", ".aac", ".avi", ".bin", ".csv", ".doc", ".docx",
+    ".flac", ".gif", ".gz", ".jpeg", ".jpg", ".m4a", ".m4v", ".mkv",
+    ".mov", ".mp3", ".mp4", ".mpeg", ".mpg", ".ogg", ".pdf", ".png",
+    ".ppt", ".pptx", ".rar", ".tar", ".txt", ".wav", ".webm", ".wma",
+    ".wmv", ".xls", ".xlsx", ".zip",
+}
+
+
+def looks_like_direct_file_url(url):
+    """Return True when a URL path has a known downloadable file extension."""
+    try:
+        return os.path.splitext(urlparse(str(url)).path.lower())[1] in DIRECT_FILE_EXTENSIONS
+    except (TypeError, ValueError):
+        return False
+
+
 def filename_from_url(url, content_type=None):
     """Infer a reasonable filename from a URL and optional MIME type."""
     path_name = os.path.basename(urlparse(url).path)
