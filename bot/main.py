@@ -9,7 +9,7 @@ from diskwala_bot.handlers import Controller, message_handler
 def build_application():
     application = ApplicationBuilder().token(CONFIG.BOT_TOKEN).build()
     controller = Controller(application)
-    application.data["controller"] = controller
+    application.bot_data["controller"] = controller
     application.add_handler(MessageHandler(filters.TEXT, message_handler))
     return application
 
