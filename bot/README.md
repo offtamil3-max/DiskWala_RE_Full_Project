@@ -5,7 +5,8 @@ videos/files. It supports:
 
 * **DiskWala share links** (the routes the APK declares as verified App Links)
 * **Short links** (`dskw.us/<code>`, `diskwala.com/c/<code>`)
-* **Any other HTTP(S) video/file URL** via `yt-dlp`
+* **Direct HTTP(S) file URLs** via a streamed HTTP downloader
+* **Supported video/audio pages** via `yt-dlp`
 
 ## Supported link forms
 
@@ -34,8 +35,10 @@ and handed to the video downloader.
    downloaded directly. Otherwise the bot reports the file metadata and
    that the file is app-gated (the official DiskWala app is required —
    the CDN requires a per-link signature issued by the service).
-4. Generic URLs are downloaded with `yt-dlp` (video+audio merge to mp4,
-   or audio-only to mp3).
+4. Generic URLs with a known file extension are streamed directly; supported
+   video/audio pages are handled by `yt-dlp` (video+audio merge to mp4, or
+   audio-only to mp3). Downloads enforce a size limit, clean up partial files,
+   and report progress where the source provides it.
 
 ## Commands
 
@@ -77,7 +80,7 @@ Dependencies: `python-telegram-bot`, `httpx`, `yt-dlp`, `python-dotenv`.
 | `ALLOWED_USER_IDS` | *(empty = all)* | Comma/space separated Telegram user IDs |
 | `MAX_CONCURRENT` | `1` | Global download concurrency |
 | `MAX_CONCURRENT_PER_USER` | `1` | Per-user download concurrency |
-| `MAX_FILE_SIZE_MB` | `900` | Max download size (yt-dlp path) |
+| `MAX_FILE_SIZE_MB` | `45` | Maximum download size in MB (defaults to hosted Telegram upload limit) |\n| `TELEGRAM_UPLOAD_LIMIT_MB` | `49` | Maximum upload size for the standard hosted Telegram Bot API |
 | `COOKIES_FILE` | | Cookie jar for extracting private media |
 | `YTDLP_FORMAT` | `bestvideo*+bestaudio/best` | yt-dlp format string |
 | `YTDLP_AUDIO_FORMAT` | `ba` | yt-dlp audio-only format |
@@ -109,7 +112,11 @@ Add this environment variable:
 
 Render supplies `PORT` automatically. Do not hard-code it in the dashboard.
 The app binds the health server to `0.0.0.0:$PORT`, so Render detects an open
-port while the Telegram bot continues polling in the same Web Service.
+port while the Telegram bot continues polling in the same Web Service. The
+standard hosted Telegram Bot API has a roughly 50 MB upload ceiling, so the
+project defaults to a 45 MB download cap. Larger files need a separately
+configured local Telegram Bot API server and suitable storage; a Render free
+Web Service alone does not remove that Telegram limit.
 
 Do not run a second copy of this bot with the same token at the same time;
 multiple polling instances can conflict.
