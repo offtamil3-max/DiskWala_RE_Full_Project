@@ -46,12 +46,14 @@ class Config:
     MAX_CONCURRENT = _int_env("MAX_CONCURRENT", 1)
     MAX_CONCURRENT_PER_USER = _int_env("MAX_CONCURRENT_PER_USER", 1)
 
-    MAX_FILE_SIZE_MB = max(1, _int_env("MAX_FILE_SIZE_MB", 900))
-    MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
-
-    # Standard hosted Telegram Bot API uploads are limited to about 50 MB.
-    # Keep a small margin; a self-hosted Bot API server can raise this limit.
+    # Standard hosted Telegram Bot API upload ceiling is about 50 MB.
+    # Keep a small margin for a reliable upload on the hosted API.
     TELEGRAM_UPLOAD_LIMIT_MB = max(1, _int_env("TELEGRAM_UPLOAD_LIMIT_MB", 49))
+    MAX_FILE_SIZE_MB = min(
+        TELEGRAM_UPLOAD_LIMIT_MB,
+        max(1, _int_env("MAX_FILE_SIZE_MB", 45)),
+    )
+    MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
 
     TELEGRAM_API_SERVER_URL = os.environ.get("TELEGRAM_API_SERVER_URL", "")
 
