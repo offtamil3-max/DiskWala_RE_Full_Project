@@ -14,6 +14,8 @@ import re
 
 import httpx
 
+from .config import CONFIG
+
 HEX24_RE = re.compile(r"^[0-9a-fA-F]{24}$")
 
 
@@ -178,5 +180,5 @@ class DiskWalaAPI:
 
 
 def make_api():
-    """Create a shared API client (one per process)."""
-    return DiskWalaAPI()
+    """Create a shared API client using the configured public API endpoint."""
+    return DiskWalaAPI(base_url=CONFIG.DISKWALA_API_BASE, timeout=CONFIG.API_TIMEOUT)
