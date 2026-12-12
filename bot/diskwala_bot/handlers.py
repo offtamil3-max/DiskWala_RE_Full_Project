@@ -3,7 +3,10 @@
 import asyncio
 import os
 import tempfile
+import time
+import threading
 from contextlib import asynccontextmanager
+from urllib.parse import urlparse
 
 from telegram import Update
 from telegram.ext import ContextTypes
@@ -103,13 +106,20 @@ class Controller:
     def enqueue(self, update, url, kind, note_text):
         chat = update.effective_chat or update.effective_user
         chat_id = chat.id
-        user_id = chat.from_user.id if chat.from_user else None
+        user = update.effective_user
+        user_id = user.id if user else None
+
+        existing = self.jobs.get(chat_id)
+        if existing and not existing["task"].done():
+            return False
+
         if kind == "ytdlp":
             audio_only = self.settings["format"] == "audio"
             format_name = CONFIG.YTDLP_AUDIO_FORMAT if audio_only else CONFIG.YTDLP_FORMAT
         else:
             audio_only = False
             format_name = "direct"
+
         job = {
             "url": url,
             "kind": kind,
@@ -119,9 +129,11 @@ class Controller:
             "note": note_text,
             "chat_id": chat_id,
             "user_id": user_id,
+            "cancel_event": threading.Event(),
         }
-        task = asyncio.get_event_loop().create_task(self._run_job(job))
-        self.jobs[chat_id] = {"task": task}
+        task = asyncio.get_running_loop().create_task(self._run_job(job))
+        self.jobs[chat_id] = {"task": task, "cancel_event": job["cancel_event"]}
+        return True
 
     # -- job execution ---------------------------------------------------
     async def _run_job(self, job):
@@ -129,6 +141,8 @@ class Controller:
         user_id = job["user_id"]
         try:
             async with self.limit(user_id):
+                if job["cancel_event"].is_set():
+                    raise downloader.DownloadError("download cancelled")
                 if job["kind"] == "direct":
                     await self._run_direct(job)
                 else:
@@ -136,9 +150,14 @@ class Controller:
         except downloader.DownloadError as exc:
             await self._send(chat_id, self.translate("download_failed", error=str(exc)))
         except asyncio.CancelledError:
+            job["cancel_event"].set()
             raise
-        except Exception as exc:  # pragma: no cover - defensive
+        except Exception as exc:
             await self._send(chat_id, self.translate("download_failed", error=str(exc)))
+        finally:
+            entry = self.jobs.get(chat_id)
+            if entry and entry.get("task") is asyncio.current_task():
+                self.jobs.pop(chat_id, None)
 
     def _get_stats(self):
         if "stats" not in self.data:
@@ -154,79 +173,103 @@ class Controller:
     async def _send(self, chat_id, text):
         await self.bot.send_message(chat_id, text)
 
-    async def _run_direct(self, job):
-        fd, dest = tempfile.mkstemp(prefix="dw_direct_")
-        os.close(fd)
-        url = job["url"]
-        size = await asyncio.to_thread(
-            downloader.download_direct, url, dest, job["max_bytes"]
-        )
-        filename = os.path.basename(dest) or "download"
-        await self.bot.send_document(
-            chat_id=job["chat_id"],
-            document=dest,
-            filename=filename,
-            caption=job["note"],
-        )
+    async def _send_downloaded_file(self, job, path, filename, size, kind):
+        upload_limit = CONFIG.TELEGRAM_UPLOAD_LIMIT_MB * 1024 * 1024
+        if size > upload_limit:
+            raise downloader.DownloadError(
+                "download completed, but Telegram Bot API upload limit is about {} MB; "
+                "reduce /set max or configure an authorized local Telegram Bot API server"
+                .format(CONFIG.TELEGRAM_UPLOAD_LIMIT_MB)
+            )
+        with open(path, "rb") as media:
+            await self.bot.send_document(
+                chat_id=job["chat_id"],
+                document=media,
+                filename=filename,
+                caption=(job["note"] or "")[:1024],
+                read_timeout=120,
+                write_timeout=120,
+                connect_timeout=30,
+                pool_timeout=30,
+            )
         await self._send(
             job["chat_id"],
             self.translate("download_complete", file=filename, size=format_size(size)),
         )
-        self._record(job, filename, size, "direct")
+        self._record(job, filename, size, kind)
+
+    async def _run_direct(self, job):
+        status = await self.bot.send_message(
+            chat_id=job["chat_id"],
+            text=self.translate("download_started", title=job["note"]),
+        )
+        url_name = os.path.basename(urlparse(job["url"]).path)
+        filename = downloader.safe_filename(url_name, "download")
+        suffix = os.path.splitext(filename)[1][:12]
+        with tempfile.TemporaryDirectory(prefix="dw_direct_") as work_dir:
+            dest = os.path.join(work_dir, "download" + suffix)
+            size = await asyncio.to_thread(
+                downloader.download_direct,
+                job["url"],
+                dest,
+                job["max_bytes"],
+                None,
+                None,
+                job["cancel_event"],
+            )
+            await self._send_downloaded_file(job, dest, filename, size, "direct")
+        try:
+            await self.bot.delete_message(chat_id=job["chat_id"], message_id=status.message_id)
+        except Exception:
+            pass
 
     async def _run_ytdlp(self, job):
+        loop = asyncio.get_running_loop()
         work_dir = tempfile.mkdtemp(prefix="dw_ytdlp_")
-        loop = asyncio.get_event_loop()
-
         status = await self.bot.send_message(
             chat_id=job["chat_id"],
             text=self.translate("download_started", title=job["note"]),
         )
         status_id = status.message_id
+        last_update = [0.0]
 
-        def hook(d):
-            progress = d.get("progress") or {}
-            total = progress.get("total") or d.get("total_bytes") or 0
-            downloaded = progress.get("downloaded") or d.get("bytes_downloaded") or 0
-            if total:
-                pct = int(100 * downloaded / total)
-                size_text = format_size(downloaded)
-                total_text = format_size(total)
-            else:
-                pct = 0
-                size_text = "0"
-                total_text = "0"
-            text = self.translate("download_progress", pct=pct, size="{} of {}".format(size_text, total_text))
-            coro = self.bot.edit_message_text(
-                chat_id=job["chat_id"], message_id=status_id, text=text
+        def report(downloaded, total):
+            now = time.monotonic()
+            if now - last_update[0] < 3 and downloaded < total:
+                return
+            last_update[0] = now
+            pct = min(100, int(100 * downloaded / total)) if total else 0
+            text = self.translate(
+                "download_progress",
+                pct=pct,
+                size="{} of {}".format(format_size(downloaded), format_size(total)),
             )
-            try:
-                asyncio.run_coroutine_threadsafe(coro, loop)
-            except RuntimeError:
-                pass
+            future = asyncio.run_coroutine_threadsafe(
+                self.bot.edit_message_text(chat_id=job["chat_id"], message_id=status_id, text=text),
+                loop,
+            )
+            # Consume exceptions so Telegram's "message is not modified" response
+            # does not become an unobserved future warning.
+            future.add_done_callback(lambda result: result.exception() if not result.cancelled() else None)
 
-        output = await asyncio.to_thread(
-            downloader.run_ytdlp,
-            job["url"],
-            work_dir,
-            job["format"],
-            job["audio_only"],
-            job["max_bytes"],
-            hook,
-        )
-        filename = os.path.basename(output)
-        output_size = os.path.getsize(output)
-        await self.bot.send_document(
-            chat_id=job["chat_id"],
-            document=output,
-            filename=filename,
-            caption=job["note"],
-        )
-        await self._send(
-            job["chat_id"],
-            self.translate("download_complete", file=filename, size=format_size(output_size)),
-        )
-        self._record(job, filename, output_size, "ytdlp")
+        hook = downloader.make_progress_hook(report)
+        try:
+            output = await asyncio.to_thread(
+                downloader.run_ytdlp,
+                job["url"],
+                work_dir,
+                job["format"],
+                job["audio_only"],
+                job["max_bytes"],
+                hook,
+                job["cancel_event"],
+                CONFIG.COOKIES_FILE,
+            )
+            filename = downloader.safe_filename(os.path.basename(output), "download")
+            output_size = os.path.getsize(output)
+            await self._send_downloaded_file(job, output, filename, output_size, "ytdlp")
+        finally:
+            downloader.cleanup_path(work_dir)
 
 
 # ---------------------------------------------------------------------------
@@ -302,8 +345,8 @@ async def cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if entry is None or entry.get("task") is None or entry["task"].done():
         await update.message.reply_text(controller.translate("cancel_none"))
         return
-    entry["task"].cancel()
-    await update.message.reply_text(controller.translate("download_cancelled"))
+    entry["cancel_event"].set()
+    await update.message.reply_text("Cancellation requested. The active transfer will stop safely.")
 
 
 async def stats_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
