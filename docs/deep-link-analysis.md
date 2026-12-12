@@ -1,42 +1,46 @@
 # Deep-link findings from the supplied APK analysis
 
-## Evidence-backed observations
+## Confirmed from the supplied evidence
 
-The decoded manifest and analysis report identify these `MainActivity` entry points:
+The decoded manifest and decompiled `MainActivity` show these incoming intent families:
 
 1. Launcher: `MAIN` / `LAUNCHER`.
-2. Verified web-link intent filter (`autoVerify=true`) for `https://www.diskwala.com` with path prefixes:
-   - `/app/…`
-   - `/creator/…`
-   - `/playlist/…`
-3. Custom scheme intent filter: `diskwala://…` (the manifest filter itself has no host restriction).
-4. Local video content intents (`content://` with `video/*`).
+2. Verified HTTPS App Links (`autoVerify=true`) for **`www.diskwala.com`** with path prefixes:
+   - `/app/`
+   - `/creator/`
+   - `/playlist/`
+3. Unverified custom scheme: `diskwala://` (the manifest filter has no host restriction).
+4. Local media intents: `content://` or `file://` with `video/*` (or a missing MIME type).
+5. FCM notification data can carry a `link` or `url`; the notification intent also includes `diskwala.deepLink`.
 
-The extracted string table also contains this route-shaped regular expression:
+The extracted URL-pattern string is:
 
 ```regex
 (?i:https?://(?:www\\.)?diskwala\\.com/|diskwala://)(app|creator|playlist)/([a-fA-F0-9]{24})/?(?:\\?[^#]*)?(?:#.*)?
 ```
 
-This supports the route types and 24-hex identifier shape. It does not disclose the encrypted route-to-screen implementation or the server-side behavior for each identifier.
+This is evidence for the three route families, an optional `www.` host prefix in the app's URL matcher, `http` or `https` in that matcher, and a 24-hex identifier. It does **not** mean HTTP URLs are verified Android App Links. The manifest's `autoVerify` filter is HTTPS on `www.diskwala.com` only.
 
-## Critical distinction
+`MainActivity` calls its intent handler from both `onCreate()` and `onNewIntent()`. The handler inspects `Intent.dataString`; the messaging service creates a `VIEW` intent and stores the selected link in `diskwala.deepLink` as well. The helper in this repository supports the extra as a fallback for host-app integration.
 
-A manifest intent filter only declares that an app can receive a URI. Android verified App Links additionally require the website owner to publish a matching Digital Asset Links file at:
+## Domain verification constraint
+
+Verified App Links require the website owner to publish a matching Digital Asset Links file at:
 
 `https://www.diskwala.com/.well-known/assetlinks.json`
 
-The website owner must authorize the app's actual package name and signing-certificate SHA-256 fingerprint. Changing only the APK cannot create that domain authorization. Re-signing an APK changes its certificate identity.
+The domain owner must authorize the app's real application ID and signing-certificate SHA-256 fingerprint. An APK-only edit cannot create that authorization. Re-signing changes the certificate identity.
 
-## What can be implemented locally
+## Implemented in this repository
 
-- Parse only the observed route families and reject malformed IDs.
-- Preserve query and fragment values for the app's own navigation layer if needed.
-- Route unknown or malformed URLs to a browser/Custom Tab fallback.
-- Add navigation destinations only when the legitimate app source and destination contracts are available.
+- `DiskWalaLinkResolver`: recognizes only `app`, `creator`, and `playlist` routes with 24 hexadecimal ID characters; preserves the original URI including query and fragment.
+- `DiskWalaIncomingIntentResolver`: classifies incoming content routes, FCM deep-link extra fallback, local video intents, and ordinary launch intents.
+- `ExternalLinkOpener`: opens ordinary HTTP(S) URLs using AndroidX Custom Tabs, then falls back to the default browser.
+- Unit tests cover the observed route forms and malformed/untrusted inputs.
 
-## What cannot be inferred from this bundle
+## Still not recoverable from this bundle
 
-- The complete server API contract for app/creator/playlist pages.
-- Whether a route requires a signed-in session, device attestation, subscription, or a server-issued token.
-- The encrypted app's exact screen navigation and content-fetch behavior.
+- The encrypted app's actual route-to-screen navigation implementation.
+- The server API contract and content-fetch flow for app, creator, and playlist IDs.
+- Whether each link requires a signed-in session, device attestation, subscription, or server-issued token.
+- The original Android Studio source project needed to wire the helper into the real UI and build an APK.
