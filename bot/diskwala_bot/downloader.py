@@ -24,7 +24,7 @@ class DownloadError(Exception):
 def safe_filename(value, fallback="download"):
     """Return a portable filename without path separators or control chars."""
     value = unquote(str(value or "")).replace("\\", "/").split("/")[-1]
-    value = re.sub(r"[\\x00-\\x1f\\x7f]", "", value)
+    value = re.sub(r"[\x00-\x1f\x7f]", "", value)
     value = re.sub(r'[<>:"/\\\\|?*]', "_", value).strip(" .")
     if not value or value in (".", ".."):
         value = fallback
