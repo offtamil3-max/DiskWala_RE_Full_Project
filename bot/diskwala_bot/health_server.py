@@ -24,15 +24,16 @@ class _HealthHandler(BaseHTTPRequestHandler):
         return
 
 
-def start_health_server():
+def start_health_server(port=None):
     """Start a small threaded health server on Render's assigned PORT."""
-    raw_port = os.environ.get("PORT", "10000")
-    try:
-        port = int(raw_port)
-    except (TypeError, ValueError) as exc:
-        raise RuntimeError("PORT must be a valid integer") from exc
+    if port is None:
+        raw_port = os.environ.get("PORT", "10000")
+        try:
+            port = int(raw_port)
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError("PORT must be a valid integer") from exc
 
-    if not 1 <= port <= 65535:
+    if not 0 <= port <= 65535:
         raise RuntimeError("PORT must be between 1 and 65535")
 
     server = ThreadingHTTPServer(("0.0.0.0", port), _HealthHandler)
