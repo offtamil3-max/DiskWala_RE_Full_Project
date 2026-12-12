@@ -12,4 +12,7 @@ COPY . .
 
 ENV PYTHONUNBUFFERED=1
 
+# Render Web Service health endpoint (runtime PORT is supplied by Render).
+EXPOSE 10000
+
 CMD ["python", "main.py"]
