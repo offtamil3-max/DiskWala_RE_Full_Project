@@ -85,6 +85,35 @@ Dependencies: `python-telegram-bot`, `httpx`, `yt-dlp`, `python-dotenv`.
 `TELEGRAM_API_SERVER_URL` may be set when running behind a local Bot API
 server (needed for uploads larger than 50 MB with the official Bot API).
 
+## Deploy on Render (free Web Service)
+
+This project can run as a **Render Web Service** (not a Background Worker).
+Telegram updates are received through long polling, while a lightweight
+built-in HTTP health server listens on the port supplied by Render.
+
+Create a Web Service connected to this repository and use:
+
+| Setting | Value |
+| --- | --- |
+| Runtime | Docker |
+| Branch | main |
+| Root Directory | `bot` |
+| Dockerfile Path | `./Dockerfile` |
+| Docker Build Context Directory | `.` |
+| Docker Command | Leave empty |
+| Health Check Path | `/health` |
+
+Add this environment variable:
+
+- `BOT_TOKEN`: your Telegram BotFather token.
+
+Render supplies `PORT` automatically. Do not hard-code it in the dashboard.
+The app binds the health server to `0.0.0.0:$PORT`, so Render detects an open
+port while the Telegram bot continues polling in the same Web Service.
+
+Do not run a second copy of this bot with the same token at the same time;
+multiple polling instances can conflict.
+
 ## Docker
 
 ```bash
