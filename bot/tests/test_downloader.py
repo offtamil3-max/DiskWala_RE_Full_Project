@@ -67,7 +67,7 @@ def test_download_direct_respects_max_bytes(tmp_path):
 
 
 def test_safe_filename_removes_paths_and_controls():
-    assert downloader.safe_filename("../../bad\\x00name.mp4") == "badname.mp4"
+    assert downloader.safe_filename("../../bad:name.mp4") == "bad_name.mp4"
 
 
 def test_looks_like_direct_file_url():
