@@ -348,7 +348,7 @@ async def cancel_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("unauthorized")
         return
     controller = get_controller(context)
-    entry = controller.jobs.pop(update.effective_chat.id, None)
+    entry = controller.jobs.get(update.effective_chat.id)
     if entry is None or entry.get("task") is None or entry["task"].done():
         await update.message.reply_text(controller.translate("cancel_none"))
         return
