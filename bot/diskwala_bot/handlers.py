@@ -44,7 +44,7 @@ def is_allowed(update):
 
 
 def get_controller(context):
-    return context.application.data["controller"]
+    return context.application.bot_data["controller"]
 
 
 # ---------------------------------------------------------------------------
@@ -57,7 +57,7 @@ class Controller:
     def __init__(self, application):
         self.app = application
         self.bot = application.bot
-        self.data = application.data
+        self.data = application.bot_data
         self.settings = {"lang": "en", "format": "video", "max_size_mb": CONFIG.MAX_FILE_SIZE_MB}
         self._sem_global = asyncio.Semaphore(CONFIG.MAX_CONCURRENT)
         self._sem_by_user = {}
