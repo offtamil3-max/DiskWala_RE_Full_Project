@@ -398,7 +398,8 @@ async def process_text(update: Update, context: ContextTypes.DEFAULT_TYPE, text)
             await update.message.reply_text(controller.translate("unsupported_link", text=first))
             return
         # Generic URL: hand it to the yt-dlp based downloader.
-        controller.enqueue(update, first, "ytdlp", "video: {}".format(first))
+        kind = "direct" if downloader.looks_like_direct_file_url(first) else "ytdlp"
+        controller.enqueue(update, first, kind, "file: {}".format(first))
         return
 
     if parsed.is_diskwala:
