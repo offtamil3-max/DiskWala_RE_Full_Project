@@ -12,6 +12,15 @@ This repository contains evidence-based analysis of the supplied DiskWala APK an
 - `app/src/main/java/.../DiskWalaIncomingIntentResolver.kt` — incoming App Link/custom link, FCM extra, local-video, and launcher classification.
 - `app/src/main/java/.../ExternalLinkOpener.kt` — Custom Tabs/browser fallback for HTTP(S) URLs.
 - `app/src/test/.../DiskWalaLinkResolverTest.kt` — route validation tests.
+- `docs/RE_FINDINGS.md` — consolidated RE evidence (APK facts, link forms, live API contract, CDN signature constraint).
+- `bot/` — Telegram downloader bot built on the same link support (Python, python-telegram-bot + yt-dlp). See `bot/README.md`.
+
+## Telegram downloader bot
+
+`bot/` contains a Python Telegram bot that supports the link forms found in
+the APK analysis (DiskWala `app`/`creator`/`playlist` links with 24-hex ids,
+`diskwala://` scheme, and `dskw.us/<code>` / `diskwala.com/c/<code>` short
+links) plus generic video/file URLs through `yt-dlp`. Details: `bot/README.md`.
 
 ## Safety and capability boundaries
 

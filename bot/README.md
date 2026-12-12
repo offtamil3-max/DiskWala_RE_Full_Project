@@ -1,0 +1,144 @@
+# DiskWala / video downloader Telegram bot
+
+A Telegram bot that accepts the links the DiskWala app supports and downloads
+videos/files. It supports:
+
+* **DiskWala share links** (the routes the APK declares as verified App Links)
+* **Short links** (`dskw.us/<code>`, `diskwala.com/c/<code>`)
+* **Any other HTTP(S) video/file URL** via `yt-dlp`
+
+## Supported link forms
+
+| Link | Meaning |
+| --- | --- |
+| `https://www.diskwala.com/app/<24-hex-id>` | DiskWala file link |
+| `https://www.diskwala.com/creator/<24-hex-id>` | DiskWala creator link |
+| `https://www.diskwala.com/playlist/<24-hex-id>` | DiskWala playlist link |
+| `http(s)://(www.)diskwala.com/(app\|creator\|playlist)/<24-hex>` | Same as above (case-insensitive host handling) |
+| `diskwala://app\|creator\|playlist/<24-hex>` | Custom scheme form of the same routes |
+| `https://dskw.us/<code>` or `https://www.diskwala.com/c/<code>` | Short link (resolves to a creator) |
+
+IDs are 24 hexadecimal characters. Anything else is treated as a generic URL
+and handed to the video downloader.
+
+## How a link is processed
+
+1. The message (or `/link` / `/download <text>`) is scanned for URLs.
+2. DiskWala links are resolved through the public DiskWala API
+   (`udapi.diskwala.com/api/v1/`):
+   * short codes via `GET /public/c/{code}`
+   * files via `POST /file/temp_info` with `{"id": "<24-hex>"}`
+   * creators via `POST /file/creator_info`
+   * playlists via `POST /file/playlist_info`
+3. For file links, if the API response exposes a media URL, the file is
+   downloaded directly. Otherwise the bot reports the file metadata and
+   that the file is app-gated (the official DiskWala app is required —
+   the CDN requires a per-link signature issued by the service).
+4. Generic URLs are downloaded with `yt-dlp` (video+audio merge to mp4,
+   or audio-only to mp3).
+
+## Commands
+
+| Command | Action |
+| --- | --- |
+| `/start` | Welcome |
+| `/help` | Show help |
+| `/set format <video\|audio>` | Choose yt-dlp format (`video` = merge to mp4, `audio` = mp3) |
+| `/set max <MB>` | Change the max download size |
+| `/settings` | Show current settings |
+| `/lang en\|ta` | Switch message language |
+| `/link <text>` or `/download <text>` | Process the given text |
+| `/cancel` | Cancel the active download of the current user |
+| `/stats` | Show download statistics |
+
+Any message containing a link is treated as a download request automatically.
+
+## Setup
+
+```bash
+git clone <repo>
+cd bot
+cp .env.example .env
+# edit .env and set BOT_TOKEN
+pip install -r requirements.txt
+python main.py
+```
+
+Dependencies: `python-telegram-bot`, `httpx`, `yt-dlp`, `python-dotenv`.
+`ffmpeg` is required for merging video+audio and for audio extraction.
+
+## Configuration (environment variables)
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `BOT_TOKEN` | *(required)* | Telegram bot token |
+| `BOT_USERNAME` | | Bot username (optional) |
+| `DISKWALA_API_BASE` | `https://udapi.diskwala.com/api/v1/` | DiskWala public API base |
+| `ALLOWED_USER_IDS` | *(empty = all)* | Comma/space separated Telegram user IDs |
+| `MAX_CONCURRENT` | `1` | Global download concurrency |
+| `MAX_CONCURRENT_PER_USER` | `1` | Per-user download concurrency |
+| `MAX_FILE_SIZE_MB` | `900` | Max download size (yt-dlp path) |
+| `COOKIES_FILE` | | Cookie jar for extracting private media |
+| `YTDLP_FORMAT` | `bestvideo*+bestaudio/best` | yt-dlp format string |
+| `YTDLP_AUDIO_FORMAT` | `ba` | yt-dlp audio-only format |
+
+`TELEGRAM_API_SERVER_URL` may be set when running behind a local Bot API
+server (needed for uploads larger than 50 MB with the official Bot API).
+
+## Docker
+
+```bash
+cp .env.example .env
+docker build -t diskwala-bot .
+docker run -e BOT_TOKEN=... -v $(pwd):/app diskwala-bot
+```
+
+Or with docker compose (requires a `.env` file in `bot/`).
+
+A systemd unit is provided at `bot/systemd/diskwala_bot.service`.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+## Project layout
+
+```
+bot/
+├── main.py                 # entry point, registers the message handler
+├── conftest.py
+├── requirements.txt
+├── requirements-dev.txt
+├── .env.example
+├── Dockerfile
+├── docker-compose.yml
+├── systemd/
+│   └── diskwala_bot.service
+├── diskwala_bot/
+│   ├── __init__.py
+│   ├── config.py           # environment based configuration
+│   ├── i18n.py             # English / Tamil message catalog
+│   ├── links.py            # parsing of the supported link forms
+│   ├── diskwala_api.py     # public DiskWala API client
+│   ├── downloader.py       # direct download + yt-dlp integration
+│   ├── handlers.py         # Telegram handlers, concurrency, jobs
+│   └── storage.py          # SQLite download statistics
+└── tests/
+    ├── test_links.py
+    ├── test_diskwala_api.py
+    └── test_downloader.py
+```
+
+## Limitations
+
+* DiskWala file content is served through signed CDN links
+  (`x-dw-sig` required). The bot does not forge those signatures; when the
+  public API does not expose a download URL, the file is reported as
+  app-gated.
+* The public DiskWala API masks file/creator names (server-side censoring),
+  so only metadata is shown for DiskWala links.
+* yt-dlp support depends on `ffmpeg` and on the target site allowing
+  extraction.

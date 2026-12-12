@@ -1,0 +1,13 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Bot runtime data
+bot/bot_stats.db
+
+# Analysis workspace (large RE extraction output)
+re/

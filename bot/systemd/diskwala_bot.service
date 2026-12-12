@@ -1,0 +1,19 @@
+[Unit]
+Description=DiskWala / video downloader Telegram bot
+Documentation=https://github.com/
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/diskwala-bot
+ExecStart=/usr/bin/python3 -m main
+EnvironmentFile=-/opt/diskwala-bot/.env
+Restart=on-failure
+RestartSec=5
+# Hardening (optional, uncomment on systemd>=231)
+# User=diskwala-bot
+# Group=diskwala-bot
+
+[Install]
+WantedBy=multi-user.target
