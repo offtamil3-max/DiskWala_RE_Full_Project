@@ -314,6 +314,13 @@ async def set_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except ValueError:
             await update.message.reply_text(controller.translate("invalid_max"))
             return
+        if value < 1 or value > CONFIG.TELEGRAM_UPLOAD_LIMIT_MB:
+            await update.message.reply_text(
+                "Maximum size must be between 1 and {} MB for the configured Telegram Bot API.".format(
+                    CONFIG.TELEGRAM_UPLOAD_LIMIT_MB
+                )
+            )
+            return
         controller.settings["max_size_mb"] = value
         await update.message.reply_text(controller.translate("set_max", mb=value))
     else:
@@ -399,7 +406,8 @@ async def process_text(update: Update, context: ContextTypes.DEFAULT_TYPE, text)
             return
         # Generic URL: hand it to the yt-dlp based downloader.
         kind = "direct" if downloader.looks_like_direct_file_url(first) else "ytdlp"
-        controller.enqueue(update, first, kind, "file: {}".format(first))
+        if not controller.enqueue(update, first, kind, "file: {}".format(first)):
+            await update.message.reply_text("A download is already active in this chat. Use /cancel before starting another.")
         return
 
     if parsed.is_diskwala:
@@ -423,7 +431,8 @@ async def process_text(update: Update, context: ContextTypes.DEFAULT_TYPE, text)
             )
             await update.message.reply_text(info)
             if media_url:
-                controller.enqueue(update, media_url, "direct", info)
+                if not controller.enqueue(update, media_url, "direct", info):
+                    await update.message.reply_text("A download is already active in this chat. Use /cancel before starting another.")
             else:
                 await update.message.reply_text(controller.translate("diskwala_file_app_gated"))
         # creator / playlist: metadata already shown.
