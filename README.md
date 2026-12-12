@@ -1,23 +1,22 @@
 # DiskWala RE — Link Compatibility Workspace
 
-This repository contains the static-analysis evidence recovered from the supplied DiskWala 27.8 base APK and a safe, standalone deep-link routing helper.
+This repository contains evidence-based analysis of the supplied DiskWala APK and standalone Android/Kotlin helpers for the link patterns identified in that analysis.
 
-> **Important source limitation:** the supplied `DiskWala.7z` is a reverse-engineering bundle, not the original Android Studio project. It contains the APK, decoded manifest, extracted strings/classes, a report, parser scripts and a small set of decompiled Java files. It does **not** contain Gradle files, Kotlin/Java application source, navigation graph, UI source, or the original app's complete implementation. Therefore the helper here is not yet wired into the original app and no APK can be built from this repository as-is.
+> **Source limitation:** the supplied `DiskWala.7z` contains the APK, decoded manifest, extracted strings/classes, report, parser scripts and a small number of decompiled Java files. It does not contain the original Gradle project, Kotlin/Java application source, navigation graph, UI source, or full implementation. The helper code is therefore not yet wired into the app, and this repository cannot currently produce a complete APK.
 
-## What is included
+## Included
 
-- `docs/deep-link-analysis.md` — confirmed link patterns and constraints from the supplied analysis bundle.
-- `app/src/main/java/com/offtamil3/diskwalalinkhelper/links/DiskWalaLinkResolver.kt` — strict parser for the three observed content route types (`app`, `creator`, `playlist`) with 24-hex IDs.
-- `app/src/main/java/com/offtamil3/diskwalalinkhelper/links/ExternalLinkOpener.kt` — Android Custom Tabs / browser fallback helper.
-- `docs/INTEGRATION.md` — integration requirements and domain-verification notes.
+- `docs/deep-link-analysis.md` — observed intent filters, routes, and verification constraints.
+- `docs/INTEGRATION.md` — integration steps once the authorized source project is supplied.
+- `app/src/main/java/.../DiskWalaLinkResolver.kt` — parser for `app`, `creator`, and `playlist` links with 24-hex IDs.
+- `app/src/main/java/.../DiskWalaIncomingIntentResolver.kt` — incoming App Link/custom link, FCM extra, local-video, and launcher classification.
+- `app/src/main/java/.../ExternalLinkOpener.kt` — Custom Tabs/browser fallback for HTTP(S) URLs.
+- `app/src/test/.../DiskWalaLinkResolverTest.kt` — route validation tests.
 
-## What this does not do
+## Safety and capability boundaries
 
-- It does not impersonate the official application or bypass its signing, Play Integrity, PairIP, account, subscription, or backend checks.
-- It does not make the official domain authorize a different package/signing certificate.
-- It does not recover the encrypted application business logic.
-- It does not contain the official app's UI or backend implementation.
+These helpers do not impersonate the official application or bypass signing, Play Integrity, PairIP, account, subscription, domain-association, or backend checks. A link can be parsed locally while its destination still requires legitimate server authorization.
 
 ## Build status
 
-This is an integration component, not a complete Android app. To integrate and build it, provide the legitimate Android Studio source project that you own or are authorized to modify. The package name, signing certificate, navigation destinations, and domain association must be configured for that app.
+This is not a complete Android app yet. Supply the authorized Android Studio source project to integrate the resolver with real navigation and data APIs, run Gradle tests, and build an APK.
