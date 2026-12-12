@@ -5,7 +5,7 @@ import java.util.Locale
 
 /**
  * Recognizes only the public DiskWala URL shapes evidenced by the supplied APK:
- * https?://[www.]diskwala.com/{app|creator|playlist}/{24-hex-id}
+ * HTTP or HTTPS on diskwala.com or www.diskwala.com, with one supported route and a 24-hex ID.
  * diskwala://{app|creator|playlist}/{24-hex-id}
  *
  * Parsing a URL does not fetch content or bypass account, signature, integrity,
